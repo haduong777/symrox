@@ -13,7 +13,7 @@ Open the URL printed by Vite. Use `npm test` to check the simulation and `npm ru
 - Use **Share plan** to copy a compact link. Shared links open as editable copies, and edits update the link in the address bar. **My plan** returns to your saved plan.
 - Station markers fill clockwise as you work through each station. Completed markers stay yellow until you rewind or reset.
 - Play at 16× or 32×. Drag the timeline or select a split or station to jump to it.
-- Drag the 3D course to rotate it and scroll to zoom. Choose **Top** for a locked plan view and **Full venue** for the convention center footprint on the event map.
+- Drag the 3D course to rotate it and scroll to zoom. Choose **Top** for a locked overhead view. On phones, the course opens from above with the pace plan expanded. **View options** shows label and reset controls.
 - The **Venue map** shows a live schematic drawn from the simulator’s course data. **Official PDF** opens HYROX’s published venue map.
 - Pace settings from a saved 2025 plan carry forward the first time you open the 2026 edition. Distance overrides are saved per edition.
 

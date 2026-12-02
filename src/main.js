@@ -90,8 +90,10 @@ let previousFrame = 0;
 let frameId = 0;
 let paceCategory = 'run';
 let activeSegmentId;
-let camera = 'orbit';
 let totalLapM;
+const mobileLayout = window.matchMedia('(max-width: 720px)');
+const initialCamera = mobileLayout.matches ? 'top' : 'orbit';
+const initialLabels = !mobileLayout.matches;
 
 select('#app').innerHTML = `
   <a class="skip-link" href="#main">Skip to simulator</a>
@@ -102,7 +104,7 @@ select('#app').innerHTML = `
     </div>
     <div class="header-actions">
       <button class="quiet-button share-button" type="button" id="open-share" aria-label="Share plan">
-        ${icon('Share2')} <span>Share<span class="share-caption"> plan</span></span>
+        ${icon('Share2')} Share plan
       </button>
       <button class="quiet-button method-button" type="button" data-open-distances>
         ${icon('Ruler')} Course distances
@@ -131,18 +133,17 @@ select('#app').innerHTML = `
           <output id="projected-finish" aria-label="Projected finish time">00:00:00</output>
         </div>
         <div class="course-controls">
-          <div class="view-tools">
-            <div class="view-toggle" role="group" aria-label="Camera view">
-              <button class="selected" type="button" data-camera="orbit" aria-pressed="true">${icon('Box')} 3D</button>
-              <button type="button" data-camera="top" aria-pressed="false">${icon('Focus')} Top</button>
+          <div class="view-toggle" role="group" aria-label="Camera view">
+            <button class="${initialCamera === 'orbit' ? 'selected' : ''}" type="button" data-camera="orbit" aria-pressed="${initialCamera === 'orbit'}">${icon('Box')} 3D</button>
+            <button class="${initialCamera === 'top' ? 'selected' : ''}" type="button" data-camera="top" aria-pressed="${initialCamera === 'top'}">${icon('Focus')} Top</button>
+          </div>
+          <details class="view-options" ${mobileLayout.matches ? '' : 'open'}>
+            <summary class="quiet-button">View options ${icon('ChevronDown')}</summary>
+            <div class="view-option-items">
+              <button class="quiet-button station-labels" type="button" id="station-labels" aria-label="Course labels" aria-pressed="${initialLabels}">Labels</button>
+              <button class="quiet-button" type="button" id="camera-reset">${icon('Crosshair')} Reset view</button>
             </div>
-            <button class="icon-button" type="button" id="camera-reset" aria-label="Reset camera" title="Reset camera">${icon('Crosshair')}</button>
-          </div>
-          <div class="view-toggle scope-toggle" role="group" aria-label="Map extent">
-            <button class="selected" type="button" data-scope="course" aria-pressed="true">Course</button>
-            <button type="button" data-scope="venue" aria-pressed="false">Full venue</button>
-          </div>
-          <button class="quiet-button station-labels" type="button" id="station-labels" aria-label="Course labels" aria-pressed="true">Labels</button>
+          </details>
         </div>
       </section>
 
@@ -164,9 +165,15 @@ select('#app').innerHTML = `
             <span id="current-detail"></span>
           </div>
           <div class="speed-controls" role="group" aria-label="Playback speed">
-            <span>Speed</span>
+            <span class="speed-caption">Speed</span>
             <div class="speed-segments">
               ${PLAYBACK_SPEEDS.map((value) => `<button type="button" data-speed="${value}" aria-pressed="${value === speed}" class="${value === speed ? 'selected' : ''}">${value}×</button>`).join('')}
+            </div>
+            <div class="mobile-speed">
+              <select id="playback-speed" aria-label="Playback speed">
+                ${PLAYBACK_SPEEDS.map((value) => `<option value="${value}">${value}×</option>`).join('')}
+              </select>
+              ${icon('ChevronDown')}
             </div>
           </div>
         </div>
@@ -225,7 +232,7 @@ select('#app').innerHTML = `
             <div><dt>Modeled Roxzone travel</dt><dd id="distance-roxzone"></dd></div>
           </dl>
           <p class="source-note" id="distance-source-note"></p>
-          <button class="detail-button" type="button" data-open-distances>Inspect sections and laps ${icon('ChevronRight')}</button>
+          <button class="detail-button" type="button" data-open-distances>Course distances ${icon('ChevronRight')}</button>
           <div class="map-key">
             <span><i class="legend-line run"></i> Running loop</span>
             <span><i class="legend-line roxzone"></i> Roxzone paths</span>
@@ -272,18 +279,22 @@ select('#app').innerHTML = `
   </dialog>
 
   <dialog class="share-dialog" id="share-dialog" aria-labelledby="share-dialog-title" aria-describedby="share-description">
-    <div class="dialog-top">
-      <div class="panel-title"><span class="panel-icon">${icon('Share2')}</span><h2 id="share-dialog-title">Share plan</h2></div>
-      <button type="button" class="icon-button" id="close-share" aria-label="Close share plan">${icon('X')}</button>
-    </div>
-    <div class="dialog-body">
+    <div class="share-content">
+      <div class="dialog-top">
+        <div class="panel-title"><span class="panel-icon">${icon('Share2')}</span><h2 id="share-dialog-title">Share plan</h2></div>
+        <button type="button" class="icon-button" id="close-share" aria-label="Close share plan">${icon('X')}</button>
+      </div>
       <p id="share-description">Anyone with the link can open an editable copy.</p>
-      <label class="share-url-label" for="share-url">Plan link</label>
-      <input id="share-url" type="url" readonly aria-describedby="share-feedback">
-    </div>
-    <div class="dialog-footer">
-      <p id="share-feedback" role="status"></p>
-      <button type="button" class="play-button" id="copy-share" autofocus>Copy link</button>
+      <div>
+        <label class="share-url-label" for="share-url">Plan link</label>
+        <div class="share-link-preview">
+          <textarea id="share-url" rows="3" readonly aria-describedby="share-feedback"></textarea>
+        </div>
+      </div>
+      <div class="share-actions">
+        <p id="share-feedback" role="status"></p>
+        <button type="button" id="copy-share" autofocus>Copy link</button>
+      </div>
     </div>
   </dialog>
 `;
@@ -295,6 +306,9 @@ const scrub = select('#scrub');
 const mapTrace = select('#map-trace');
 const mapRunner = select('#map-runner');
 const playButton = select('#play-button');
+const resetRace = select('#reset-race');
+const speedSelect = select('#playback-speed');
+const viewOptions = select('.view-options');
 const elapsedDisplay = select('#elapsed');
 const currentZone = select('#current-zone');
 const currentDetail = select('#current-detail');
@@ -311,7 +325,7 @@ const shareUrlInput = select('#share-url');
 const shareFeedback = select('#share-feedback');
 const copyShare = select('#copy-share');
 const sharedPlanStatus = select('#shared-plan-status');
-if (window.matchMedia('(max-width: 720px)').matches) pacePanel.open = false;
+mobileLayout.addEventListener('change', ({ matches }) => { viewOptions.open = !matches; });
 
 function paintPaceInput(input, value) {
   setRollingNumber(input.nextElementSibling.firstElementChild, value);
@@ -534,6 +548,7 @@ function renderRace() {
     playButton.innerHTML = `${icon(playing ? 'Pause' : 'Play')} <span>${playLabel}</span>`;
     mountIcons(playButton);
   }
+  resetRace.disabled = elapsed === 0;
   scrub.value = elapsed;
   const scrubLabel = `${clockLabel} of ${clock(Math.round(timeline.totalDuration))}`;
   if (scrub.getAttribute('aria-valuetext') !== scrubLabel) scrub.setAttribute('aria-valuetext', scrubLabel);
@@ -619,7 +634,6 @@ function openDistances() {
 }
 
 function setCamera(view) {
-  camera = view;
   scene?.setView(view);
   for (const button of document.querySelectorAll('[data-camera]')) {
     const selected = button.dataset.camera === view;
@@ -631,15 +645,6 @@ function setCamera(view) {
   mountIcons(cue);
 }
 
-function setMapScope(scope) {
-  scene.setVenue(scope === 'venue');
-  for (const button of document.querySelectorAll('[data-scope]')) {
-    const selected = button.dataset.scope === scope;
-    button.classList.toggle('selected', selected);
-    button.setAttribute('aria-pressed', selected);
-  }
-}
-
 function pickStation(id) {
   pacePanel.open = true;
   setCategory('station');
@@ -647,10 +652,13 @@ function pickStation(id) {
   if (segment) seek(segment.id);
 }
 
-const scene = createCourseScene(select('#course-scene'), { course, onStationSelect: pickStation });
+const scene = createCourseScene(select('#course-scene'), {
+  course, onStationSelect: pickStation, initialView: initialCamera, initialLabels,
+});
 
 function setPlaybackSpeed(nextSpeed) {
   speed = nextSpeed;
+  speedSelect.value = speed;
   const rollDuration = `${Math.round(850 / speed)}ms`;
   elapsedDisplay.style.setProperty('--rolling-duration', rollDuration);
   currentDetail.style.setProperty('--rolling-duration', rollDuration);
@@ -666,21 +674,18 @@ document.addEventListener('click', (event) => {
   if (!trigger) return;
   if (trigger.hasAttribute('data-open-distances')) openDistances();
   if (trigger.dataset.camera) setCamera(trigger.dataset.camera);
-  if (trigger.dataset.scope) setMapScope(trigger.dataset.scope);
   if (trigger.dataset.category) setCategory(trigger.dataset.category);
   if (trigger.dataset.jump) seek(trigger.dataset.jump);
   if (trigger.dataset.speed) setPlaybackSpeed(Number(trigger.dataset.speed));
 });
 
 playButton.addEventListener('click', () => setPlaying(!playing));
-select('#reset-race').addEventListener('click', () => {
+speedSelect.addEventListener('change', () => setPlaybackSpeed(Number(speedSelect.value)));
+resetRace.addEventListener('click', () => {
   elapsed = 0;
   setPlaying(false);
 });
-select('#camera-reset').addEventListener('click', () => {
-  scene?.resetView();
-  if (camera !== 'orbit') setCamera('orbit');
-});
+select('#camera-reset').addEventListener('click', () => scene?.resetView());
 select('#station-labels').addEventListener('click', (event) => {
   const button = event.currentTarget;
   const enabled = button.getAttribute('aria-pressed') !== 'true';

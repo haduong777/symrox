@@ -187,7 +187,7 @@ function addGrid(parent, floor) {
   if (lines) lines.renderOrder = 2
 }
 
-function addFloor(parent, floor, extension = false) {
+function addFloor(parent, floor) {
   const shadow = floor.map((point) => point.clone().add(new Vector3(0.5, 0, 0.4)))
   flatPolygon(parent, shadow, '#020202', -2.5, { transparent: true, opacity: 0.62 }).renderOrder = -1
   const slab = new ExtrudeGeometry(shapeFor(floor), {
@@ -201,7 +201,7 @@ function addFloor(parent, floor, extension = false) {
   ])
   perimeter.position.y = -1.75
   parent.add(perimeter)
-  flatPolygon(parent, floor, extension ? '#1a1a1a' : '#1d1d1d', 0).renderOrder = 1
+  flatPolygon(parent, floor, '#1d1d1d', 0).renderOrder = 1
   const floorEdges = connect(floor, true)
   band(parent, floorEdges, 0.18, '#565656', 0.018).renderOrder = 2
   band(parent, floorEdges, 0.075, '#434343', -1.53).renderOrder = 2
@@ -446,7 +446,9 @@ function onCourseFloor(point, floor) {
 }
 
 function addLandmarks(stage, kit, course, toWorld, floor) {
-  const definitions = (course.landmarks ?? []).filter(({ label, point }) => label && readPoint(point))
+  const definitions = (course.landmarks ?? []).filter(({ label, point, type }) => (
+    label && readPoint(point) && (type === 'gate' || (type === 'section' && onCourseFloor(toWorld(point), floor)))
+  ))
   const startTunnel = (course.venueFeatures ?? course.features ?? []).find((feature) => feature.type === 'tunnel')
   const defaults = [
     { label: 'IN', point: course.gates?.[0], direction: [-1, 0] },
@@ -465,7 +467,7 @@ function addLandmarks(stage, kit, course, toWorld, floor) {
   }
   return definitions.map(({ label, type, point, direction, span }) => {
     const location = toWorld(point, type === 'section' ? 0.65 : 1.5)
-    if (type !== 'gate') return { label, type, location, onCourse: onCourseFloor(location, floor) }
+    if (type !== 'gate') return { label, type, location }
     const heading = readPoint(direction)
     const vector = heading ? new Vector3(heading[0], 0, heading[1]) : null
     const isStart = /start/i.test(label)
@@ -485,15 +487,9 @@ export function buildCourseGeometry(scene, course, vectorFallback) {
   }
   const footprint = Array.isArray(course.floor) && course.floor.length >= 3 ? course.floor : standardFloor
   const floor = footprint.map((point) => toWorld(point))
-  const venueFloors = (course.venueFloors ?? []).map((polygon) => polygon.map(readPoint).filter(Boolean)
-    .map((point) => toWorld(point))).filter((polygon) => polygon.length >= 3)
   const stage = new Group()
-  const venue = new Group()
-  const raceFloor = new Group()
   const kit = createModelKit()
-  scene.add(stage, venue)
-  stage.add(raceFloor)
-  venue.visible = false
+  scene.add(stage)
   scene.add(new AmbientLight('#cccccc', 1.6))
   const key = new DirectionalLight('#ffffff', vectorFallback ? 0.72 : 2.1)
   key.position.set(-38, 72, 51)
@@ -502,10 +498,7 @@ export function buildCourseGeometry(scene, course, vectorFallback) {
   lip.position.set(50, 15, -48)
   scene.add(lip)
 
-  addFloor(raceFloor, floor)
-  const center = floor.reduce((sum, point) => sum.add(point), new Vector3()).divideScalar(floor.length)
-  const includesRaceFloor = venueFloors.some((polygon) => onCourseFloor(center, polygon))
-  for (const venueFloor of venueFloors) addFloor(venue, venueFloor, !onCourseFloor(center, venueFloor))
+  addFloor(stage, floor)
   const zones = (course.zones ?? []).filter((zone) => !course.venueFeatures || zone.type === 'roxzone')
   addZones(stage, zones, toWorld)
   const southEdge = Math.max(...floor.map((point) => point.z))
@@ -513,9 +506,9 @@ export function buildCourseGeometry(scene, course, vectorFallback) {
   for (const feature of course.venueFeatures ?? course.features ?? []) {
     if (feature.type === 'tunnel' || !readPoint(feature.center) || !readPoint(feature.size)) continue
     const extendsSouth = feature.footprint?.some((point) => toWorld(point).z > southEdge + 0.4)
-    const zone = !extendsSouth && onCourseFloor(toWorld(feature.center), floor) ? stage : venue
-    const top = addVenueFeature(zone, kit, feature, toWorld, width, depth)
-    if (top) amenityTops.push({ corners: top, onCourse: zone === stage })
+    if (extendsSouth || !onCourseFloor(toWorld(feature.center), floor)) continue
+    const top = addVenueFeature(stage, kit, feature, toWorld, width, depth)
+    if (top) amenityTops.push(top)
   }
   const route = course.runPaths?.length ? course.runPaths : [course.runPath ?? []]
   const run = route.map((path) => (path.points ?? path).map(readPoint).filter(Boolean).map((point) => toWorld(point)))
@@ -566,13 +559,8 @@ export function buildCourseGeometry(scene, course, vectorFallback) {
   return {
     stations,
     floor,
-    venueFloors,
     landmarks,
     amenityTops,
-    setVenue(show) {
-      venue.visible = show
-      raceFloor.visible = !show || !includesRaceFloor
-    },
     setRunner(point, trace) {
       const position = readPoint(point)
       runner.visible = Boolean(position)

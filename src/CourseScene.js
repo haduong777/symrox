@@ -93,7 +93,9 @@ function disposeScene(scene) {
   materials.forEach((material) => material.dispose())
 }
 
-export function createCourseScene(container, { course, onStationSelect } = {}) {
+export function createCourseScene(container, {
+  course, onStationSelect, initialView = 'orbit', initialLabels = true,
+} = {}) {
   const root = document.createElement('div')
   root.className = 'course-scene'
 
@@ -101,8 +103,6 @@ export function createCourseScene(container, { course, onStationSelect } = {}) {
   surface.className = 'course-scene__surface'
   surface.tabIndex = 0
   surface.setAttribute('role', 'region')
-  surface.setAttribute('aria-label', 'Interactive 3D course. Drag or use the arrow keys to rotate. Scroll or use plus and minus to zoom. Home resets the view.')
-  surface.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight + - Home')
   const labels = document.createElement('div')
   labels.className = 'course-scene__labels'
   root.append(surface, labels)
@@ -133,16 +133,14 @@ export function createCourseScene(container, { course, onStationSelect } = {}) {
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
   const framePoints = (vertices) => vertices.flatMap((point) => [point.clone().setY(-1.75), point.clone().setY(3.5)])
   const coursePoints = [...framePoints(geometry.floor), ...gates.map((gate) => gate.location)]
-  const venuePoints = [...coursePoints, ...framePoints(geometry.venueFloors.flat()), ...landmarks.map((place) => place.location)]
   const coursePivot = new Box3().setFromPoints(coursePoints).getCenter(new Vector3()).setY(0)
-  const venuePivot = new Box3().setFromPoints(venuePoints).getCenter(new Vector3()).setY(0)
   const projected = new Vector3()
-  const target = { ...defaultOrbit }
-  const pose = { ...defaultOrbit }
+  let mode = initialView === 'top' ? 'top' : 'orbit'
+  const initialPose = mode === 'top' ? topView : defaultOrbit
+  const target = { ...initialPose }
+  const pose = { ...initialPose }
   let savedOrbit = { ...defaultOrbit }
-  let mode = 'orbit'
-  let showVenue = false
-  let showLabels = true
+  let showLabels = Boolean(initialLabels)
   let activeStation
   let width = 0
   let height = 0
@@ -186,22 +184,21 @@ export function createCourseScene(container, { course, onStationSelect } = {}) {
   }
 
   function fitCamera(now, frameTime, reducedMotion) {
-    const pivot = showVenue ? venuePivot : coursePivot
     const reach = 250
     const flatDistance = reach * Math.cos(pose.pitch)
     camera.position.set(
       Math.sin(pose.yaw) * flatDistance,
       Math.sin(pose.pitch) * reach,
       Math.cos(pose.yaw) * flatDistance,
-    ).add(pivot)
-    camera.lookAt(pivot)
+    ).add(coursePivot)
+    camera.lookAt(coursePivot)
     camera.updateMatrixWorld()
 
     let left = Infinity
     let right = -Infinity
     let top = -Infinity
     let bottom = Infinity
-    for (const point of showVenue ? venuePoints : coursePoints) {
+    for (const point of coursePoints) {
       projected.copy(point).applyMatrix4(camera.matrixWorldInverse)
       left = Math.min(left, projected.x)
       right = Math.max(right, projected.x)
@@ -284,8 +281,7 @@ export function createCourseScene(container, { course, onStationSelect } = {}) {
       return element.textContent.length * (compact ? 5.45 : 6) + 9
     }
 
-    for (const { corners, onCourse } of geometry.amenityTops) {
-      if (!onCourse && !showVenue) continue
+    for (const corners of geometry.amenityTops) {
       const points = corners.map(project)
       const xs = points.map(([x]) => x)
       const ys = points.map(([, y]) => y)
@@ -306,9 +302,9 @@ export function createCourseScene(container, { course, onStationSelect } = {}) {
       return position
     })
 
-    for (const { type, location, onCourse, annotation } of landmarks) {
+    for (const { type, location, annotation } of landmarks) {
       if (type !== 'section') continue
-      if (showLabels && (showVenue || onCourse)) {
+      if (showLabels) {
         place(annotation, project(location), annotationWidth(annotation, type), 15, annotationShifts)
       } else annotation.hidden = true
     }
@@ -348,7 +344,7 @@ export function createCourseScene(container, { course, onStationSelect } = {}) {
     pose.pitch += pitchDelta * step
     pose.zoom += zoomDelta * step
 
-    const cameraState = `${width}/${height}/${pose.yaw}/${pose.pitch}/${pose.zoom}/${mode}/${showVenue}/${showLabels}`
+    const cameraState = `${width}/${height}/${pose.yaw}/${pose.pitch}/${pose.zoom}/${mode}/${showLabels}`
     if (cameraState !== previousPose || refitPending) {
       refitPending = fitCamera(now, frameTime, reducedMotion)
       placeLabels()
@@ -374,20 +370,24 @@ export function createCourseScene(container, { course, onStationSelect } = {}) {
     scheduleRender()
   }
 
+  function syncView() {
+    root.dataset.mode = mode
+    const description = mode === 'top' ? 'Top-down course.' : 'Interactive 3D course. Drag or use the arrow keys to rotate.'
+    surface.setAttribute('aria-label', `${description} Scroll or use plus and minus to zoom. Home resets the view.`)
+    surface.setAttribute('aria-keyshortcuts', mode === 'top' ? '= - Home' : 'ArrowUp ArrowDown ArrowLeft ArrowRight = - Home')
+  }
+
   function setView(nextMode) {
     if (nextMode !== 'top' && nextMode !== 'orbit') return
     if (mode === nextMode) return
     if (mode === 'orbit') savedOrbit = { ...target }
     mode = nextMode
-    root.dataset.mode = mode
+    syncView()
     moveCamera(mode === 'top' ? topView : savedOrbit)
   }
 
   function resetView() {
-    mode = 'orbit'
-    savedOrbit = { ...defaultOrbit }
-    root.dataset.mode = mode
-    moveCamera(defaultOrbit)
+    moveCamera(mode === 'top' ? topView : defaultOrbit)
   }
 
   function rotate(dx, dy) {
@@ -448,7 +448,7 @@ export function createCourseScene(container, { course, onStationSelect } = {}) {
     '+': () => changeZoom(1.14),
     '=': () => changeZoom(1.14),
     '-': () => changeZoom(1 / 1.14),
-    Home: () => moveCamera(mode === 'top' ? topView : defaultOrbit),
+    Home: resetView,
   }
   surface.addEventListener('keydown', (event) => {
     const command = keyboardCommands[event.key]
@@ -468,22 +468,13 @@ export function createCourseScene(container, { course, onStationSelect } = {}) {
   })
   resize.observe(root)
 
-  root.dataset.mode = mode
+  syncView()
   geometry.setRunner(course.start)
   scheduleRender()
 
   return {
     setView,
     resetView,
-    setVenue(show) {
-      if (showVenue === Boolean(show)) return
-      showVenue = Boolean(show)
-      geometry.setVenue(showVenue)
-      framing = undefined
-      target.zoom = 1
-      savedOrbit.zoom = 1
-      scheduleRender()
-    },
     setLabels(enabled) {
       showLabels = Boolean(enabled)
       scheduleRender()
