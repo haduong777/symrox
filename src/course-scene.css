@@ -1,0 +1,220 @@
+.course-scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.course-scene__surface,
+.course-scene__labels {
+  position: absolute;
+  inset: 0;
+}
+
+.course-scene__surface {
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+}
+
+.course-scene__surface:focus-visible {
+  outline: 1px solid #f9ed32;
+  outline-offset: -3px;
+}
+
+.course-scene[data-mode="top"] .course-scene__surface {
+  cursor: default;
+  touch-action: pan-y;
+}
+
+.course-scene.is-dragging .course-scene__surface {
+  cursor: grabbing;
+}
+
+.course-scene__model {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+
+/* SVGRenderer supplies an inline opaque clear color. The viewport provides it here. */
+svg.course-scene__model {
+  background-color: transparent !important;
+}
+
+.course-scene__labels {
+  pointer-events: none;
+}
+
+.course-scene__annotation {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  padding: 3px 5px;
+  border-radius: 2px;
+  font: 500 9px/1 "IBM Plex Mono", ui-monospace, monospace;
+  white-space: nowrap;
+  color: #dedede;
+  background: #191919df;
+}
+
+.course-scene__annotation--gate {
+  z-index: 3;
+  padding: 5px 6px;
+  color: #151515;
+  background: #f9ed32;
+  box-shadow: 0 2px 7px #000b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+.course-scene__annotation--section {
+  border: 1px solid #656565;
+  color: #f1f1f1;
+  font-size: 9px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.course-scene__annotation--station {
+  padding: 3px 4px;
+  color: #f1f1f1;
+  font-size: 9px;
+}
+
+.course-scene__pin {
+  --pin-diameter: 23px;
+  --pin-sweep: 0deg;
+  --pin-yellow: #f9ed32;
+  --pin-dark: #232323;
+  --pin-ink: #111;
+  --pin-light: #f2f2f2;
+  position: absolute;
+  top: calc(var(--pin-diameter) / -2);
+  left: calc(var(--pin-diameter) / -2);
+  display: grid;
+  place-items: center;
+  width: var(--pin-diameter);
+  height: var(--pin-diameter);
+  padding: 0;
+  border: 1px solid #838383;
+  border-radius: 50%;
+  color: var(--pin-light);
+  background: var(--pin-dark);
+  box-shadow: 0 2px 5px #000b, inset 0 0 0 1px #0008;
+  font: 600 10px/1 "IBM Plex Mono", ui-monospace, monospace;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.course-scene__pin[hidden] {
+  display: none;
+}
+
+.course-scene__pin::before {
+  position: absolute;
+  inset: -8px;
+  content: "";
+}
+
+.course-scene__pin:hover,
+.course-scene__pin:focus-visible,
+.course-scene__pin.is-active {
+  z-index: 2;
+  border-color: var(--pin-yellow);
+  box-shadow: 0 2px 8px #000b;
+}
+
+.course-scene__pin.is-progressing {
+  background: conic-gradient(var(--pin-yellow) var(--pin-sweep), var(--pin-dark) var(--pin-sweep));
+}
+
+.course-scene__pin.is-complete {
+  border-color: var(--pin-yellow);
+  color: var(--pin-ink);
+  background: var(--pin-yellow);
+}
+
+.course-scene__pin-number {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.course-scene__pin.is-progressing .course-scene__pin-number {
+  text-shadow: 0 0 2px #000, 0 1px 1px #000;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .course-scene__pin.is-progressing .course-scene__pin-number {
+    background-image: conic-gradient(var(--pin-ink) var(--pin-sweep), var(--pin-light) var(--pin-sweep));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: none;
+  }
+}
+
+.course-scene__pin:focus-visible {
+  outline: 1px solid #f9ed32;
+  outline-offset: 3px;
+}
+
+.course-scene__pin-label {
+  position: absolute;
+  left: calc(100% + 7px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 5px 7px;
+  border: 1px solid #737373;
+  border-radius: 4px;
+  color: #f1f1f1;
+  background: #161616;
+  visibility: hidden;
+  box-shadow: 0 4px 12px #000a;
+  pointer-events: none;
+}
+
+.course-scene__pin--flip .course-scene__pin-label {
+  right: calc(100% + 7px);
+  left: auto;
+}
+
+.course-scene__pin:not(.has-visible-name):hover .course-scene__pin-label,
+.course-scene__pin:not(.has-visible-name):focus-visible .course-scene__pin-label {
+  visibility: visible;
+}
+
+@media (max-width: 580px) {
+  .course-scene__annotation--gate {
+    padding: 4px 5px;
+    font-size: 10px;
+  }
+
+  .course-scene__annotation--section,
+  .course-scene__annotation--station {
+    font-size: 8px;
+  }
+
+  .course-scene__pin {
+    --pin-diameter: 19px;
+    font-size: 9px;
+  }
+
+  .course-scene__pin::before {
+    inset: -7px;
+  }
+}
+
+@media (pointer: coarse) {
+  .course-scene__surface {
+    touch-action: pan-y;
+  }
+}

@@ -1,0 +1,49 @@
+.rolling-number {
+  font-family: var(--rolling-font, var(--mono, ui-monospace, monospace));
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: pre;
+}
+
+.rolling-number__layout {
+  display: inline-block;
+  position: relative;
+  letter-spacing: normal;
+}
+
+.rolling-number__source { opacity: 0; }
+
+.rolling-number__glyphs {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.rolling-number__glyphs [data-glyph]::before { content: attr(data-glyph); }
+
+.rolling-number__digit {
+  display: inline-block;
+  inline-size: 1ch;
+  clip-path: inset(0);
+}
+
+.rolling-number__frames {
+  display: block;
+  position: relative;
+  animation: rolling-number-scroll var(--rolling-duration, 220ms) cubic-bezier(.18, .7, .26, 1);
+}
+
+.rolling-number__previous {
+  position: absolute;
+  inset: 0;
+  transform: translateY(-100%);
+}
+
+@keyframes rolling-number-scroll {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rolling-number__frames { animation: none; }
+  .rolling-number__previous { display: none; }
+}
